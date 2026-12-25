@@ -177,7 +177,8 @@ open class Theme {
                                                options: [.reportCompletion],
                                                range: NSMakeRange(0, objcString.length))
         
-        var resultDict = [String:[String:String]]()
+        // In the order of the file, so that a later rule wins over an earlier one, as in CSS.
+        var rules = [(selectors: String, attributes: [String:String])]()
         
         for result in results {
             if(result.numberOfRanges == 3)
@@ -194,7 +195,7 @@ open class Theme {
                 }
                 if attributes.count > 0
                 {
-                    resultDict[objcString.substring(with: result.range(at: 1))] = attributes
+                    rules.append((objcString.substring(with: result.range(at: 1)), attributes))
                 }
                 
             }
@@ -203,30 +204,30 @@ open class Theme {
         
         var returnDict = [String:[String:String]]()
         
-        for (keys,result) in resultDict
+        for (selectors, result) in rules
         {
-            let keyArray = keys.replacingOccurrences(of: " ", with: ",").components(separatedBy: ",")
-            for key in keyArray {
-                var key = key
-                if keyArray.contains(".hljs-title") && keyArray.contains(".hljs-function") {
+            for selector in selectors.components(separatedBy: ",") {
+                let parts = selector.components(separatedBy: " ")
+                let key: String
+                if parts.count == 1 {
+                    key = selector
+                } else if parts.contains(".hljs-title") && parts.contains(".hljs-function") {
                     key = "hljs-function-hljs-title"
-                }
-
-                if keyArray.contains(".hljs-title") && keyArray.contains(".hljs-class") {
+                } else if parts.contains(".hljs-title") && parts.contains(".hljs-class") {
                     key = "hljs-class-hljs-title"
+                } else {
+                    // A descendant selector such as ".hljs-meta .hljs-string" styles neither of its
+                    // parts on its own. Taking it for both made the color of ".hljs-meta" depend on
+                    // the order a dictionary was walked in, which differs from launch to launch.
+                    continue
                 }
 
-                var props : [String:String]?
-                props = returnDict[key]
-                if props == nil {
-                    props = [String:String]()
-                }
-                
+                var props = returnDict[key] ?? [String:String]()
                 for (pName, pValue) in result
                 {
-                    props!.updateValue(pValue, forKey: pName)
+                    props.updateValue(pValue, forKey: pName)
                 }
-                returnDict[key] = props!
+                returnDict[key] = props
             }
         }
         
